@@ -1,5 +1,5 @@
 "use strict";
-const APPV="2.1",$=i=>document.getElementById(i),E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const APPV="2.3",$=i=>document.getElementById(i),E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 /* ---------- storage on the phone (IndexedDB) ---------- */
 let db;const openDB=()=>new Promise((y,n)=>{const q=indexedDB.open("pst-test",1);q.onupgradeneeded=()=>["kv","recs","photos"].forEach(s=>q.result.createObjectStore(s));q.onsuccess=()=>{db=q.result;db.onversionchange=()=>db.close();y()};q.onerror=()=>n(q.error)});
@@ -74,7 +74,7 @@ for(const r of S.recs.filter(r=>r.st==="sent"&&Date.now()-r.upAt>9e4)){const q=a
 S.net="ok"}catch(e){S.net=e.message==="token"?"token":"none"}finally{busy=false;paint();if(again)setTimeout(sync,500)}};
 const fetchDown=async()=>{const path=`down/${S.cfg.p}.bin`,q=await api("GET","contents/"+path,null,{Accept:"application/vnd.github.raw+json",...(etag?{"If-None-Match":etag}:{})});if(q.status===304)return S.L&&states(S.L);if(q.status===404)return;if(q.status===401)throw Error("token");if(!q.ok)throw Error("http");const b=new Uint8Array(await q.arrayBuffer()),d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12),additionalData:enc.encode(path)},await aes(),b.slice(12))));etag=q.headers.get("ETag")||"";await applyDown(d)};
 const applyDown=async d=>{if(d.off){S.off=true;await put("kv","off",true);return draw()}if(d.token&&d.token!==S.cfg.t){S.cfg.t=d.token;await put("kv","cfg",S.cfg)}const first=!S.L;S.L=d;await put("kv","lists",d);await states(d);await tidy();if(first||S.step==="job"&&!S.r)draw();else paint()};
-const states=async d=>{for(const r of S.recs){const s=d.status[r.id];if(!s||r.st==="draft"||r.st==="queue")continue;if(s.st==="resend"){if(String(s.try)===String(r.try)){r.st="queue";r.try=Date.now();r.up=[];await saveRec(r)}}else if(s.st==="returned"){if(r.rt!==s.rt){r.st="returned";r.rt=s.rt;r.why=s.why;await saveRec(r)}}else if(s.st!==r.st){r.st=s.st;r.no=s.no||"";if(s.st==="approved")r.okAt=Date.now();await saveRec(r)}}};
+const states=async d=>{for(const r of [...S.recs]){const s=d.status[r.id];if(!s||r.st==="draft"||r.st==="queue")continue;if(s.st==="deleted"){if(S.r!==r)await drop1(r)}else if(s.st==="resend"){if(String(s.try)===String(r.try)){r.st="queue";r.try=Date.now();r.up=[];await saveRec(r)}}else if(s.st==="returned"){if(r.rt!==s.rt){r.st="returned";r.rt=s.rt;r.why=s.why;await saveRec(r)}}else if(s.st!==r.st||(s.no||"")!==(r.no||"")){if(s.st==="approved"&&r.st!==s.st)r.okAt=Date.now();r.st=s.st;r.no=s.no||"";await saveRec(r)}}};
 const drop1=async r=>{for(const p of await tx("photos","readonly",o=>o.getAllKeys()))if((await get("photos",p))?.rec===r.id)await del("photos",p);await del("recs",r.id);S.recs=S.recs.filter(x=>x!==r)};
 const tidy=async()=>{for(const r of [...S.recs])if(r.st==="approved"&&Date.now()-r.okAt>30*864e5)await drop1(r)};
 
